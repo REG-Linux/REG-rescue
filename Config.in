@@ -10,6 +10,7 @@ endmenu
 
 menu "Tools"
 	source "$BR2_EXTERNAL_RESCUE_PATH/package/tools/install2emmc/Config.in"
+	source "$BR2_EXTERNAL_RESCUE_PATH/package/tools/rescue-key/Config.in"
 endmenu
 
 menu "Utils"

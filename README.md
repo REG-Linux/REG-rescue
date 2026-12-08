@@ -12,7 +12,11 @@ settings (moved aside, not deleted), saving logs to `/boot/logs`, reading
 the last update log, retrying an interrupted upgrade, USB mode, a shell,
 reboot and power off.
 
-Devices without a keyboard: rescue mode starts ADB on the USB port, so from
-a PC run `adb shell reg-rescue` (or `adb shell` for a root shell, `adb pull`
+The menu works without a keyboard: move with the d-pad, left stick or volume
+keys, pick with A, Start or Power, go back with Select. Every action asks
+again, starting on No. Arrows, Enter and the item's number or letter work
+from a keyboard. The shell still needs one.
+
+Rescue mode also starts ADB on the USB port, so from a PC run `adb shell reg-rescue` (or `adb shell` for a root shell, `adb pull`
 for logs). Set `system.usb.gadget.adb=0` in `/boot/system-boot.conf` to keep
 MTP instead, or `system.usb.gadget=0` to turn USB gadgets off.

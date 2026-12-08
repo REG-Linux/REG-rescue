@@ -1,0 +1,5 @@
+config BR2_PACKAGE_RESCUE_KEY
+	bool "rescue-key"
+	help
+	  One key press from the terminal or any pad (d-pad, stick,
+	  buttons, volume and power keys), for the rescue menu.

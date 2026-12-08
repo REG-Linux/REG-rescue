@@ -4,17 +4,112 @@
 #
 # Runs on the rescue console (tty1, serial) instead of a bare shell, and from
 # a PC over USB:  adb shell reg-rescue
-# Plain text, numbers + Enter: works on any console and through adb, with
-# nothing beyond what the rescue image already ships.
+# Moved with the d-pad, stick or volume keys and picked with A, Start or
+# Power, so a handheld needs no keyboard (rescue-key reads them). Arrows,
+# Enter and the item's number or letter work from a keyboard, serial or adb.
 #
 # Every action asks first, and resets move files aside (*.old, *.bak)
 # instead of deleting them.
 
 LOGDIR=/boot/logs
+HINT="Up/Down/Vol: move  A/Start/Power: OK  Select: back"
 
 say() { printf '%s\n' "$*"; }
-pause() { printf '\nPress Enter to continue...'; read -r _; }
-confirm() { printf '%s [y/N] ' "$1"; read -r a; [ "$a" = y ] || [ "$a" = Y ]; }
+cls() { printf '\033[H\033[2J'; }
+key() { /usr/bin/rescue-key; }
+
+term_size() {
+    set -- $(stty size 2>/dev/null)
+    ROWS=${1:-24}; COLS=${2:-80}
+    [ "$ROWS" -gt 6 ] || ROWS=24
+    [ "$COLS" -gt 20 ] || COLS=80
+}
+
+pause() { printf '\n[ Press A or Enter to continue ]'; key >/dev/null; }
+
+# Yes/No on its own line under the question, starting on No.
+confirm() {
+    say "$1"
+    y=0
+    while :; do
+        if [ $y = 1 ]; then
+            printf '\r    No    \033[7m Yes \033[0m\033[K'
+        else
+            printf '\r   \033[7m No \033[0m    Yes \033[K'
+        fi
+        k=$(key) || { say; return 1; }
+        case "$k" in
+            UP|DOWN|LEFT|RIGHT) y=$((1 - y)) ;;
+            OK) say; [ $y = 1 ]; return ;;
+            BACK|Kn|KN) say; return 1 ;;
+            Ky|KY) say; return 0 ;;
+        esac
+    done
+}
+
+# choose TITLE "key|label"... : sets CHOICE to the picked item's key, or
+# empty on Back. Returns 1 when input is gone (adb disconnected).
+choose() {
+    title=$1; shift
+    n=$#; sel=1; top=1
+    term_size
+    vis=$((ROWS - 4)); [ $vis -lt $n ] || vis=$n
+    while :; do
+        [ $sel -lt $top ] && top=$sel
+        [ $sel -ge $((top + vis)) ] && top=$((sel - vis + 1))
+        cls
+        printf '%s\n\n' "$title"
+        i=0
+        for it; do
+            i=$((i + 1))
+            { [ $i -lt $top ] || [ $i -ge $((top + vis)) ]; } && continue
+            if [ $i -eq $sel ]; then
+                printf '\033[7m %s) %s \033[0m\n' "${it%%|*}" "${it#*|}"
+            else
+                printf ' %s) %s\n' "${it%%|*}" "${it#*|}"
+            fi
+        done
+        printf '\n%s' "$HINT"
+        k=$(key) || { CHOICE=""; return 1; }
+        case "$k" in
+            UP)   if [ $sel -gt 1 ]; then sel=$((sel - 1)); else sel=$n; fi ;;
+            DOWN) if [ $sel -lt $n ]; then sel=$((sel + 1)); else sel=1; fi ;;
+            OK)   eval "it=\${$sel}"; CHOICE=${it%%|*}; break ;;
+            BACK) CHOICE=""; break ;;
+            K?)
+                c=$(printf '%s' "${k#K}" | tr 'A-Z' 'a-z')
+                for it; do
+                    [ "${it%%|*}" = "$c" ] && { CHOICE=$c; cls; return 0; }
+                done ;;
+        esac
+    done
+    cls
+}
+
+# Scrollable view of a file, sized to the screen.
+pager() {
+    term_size
+    h=$((ROWS - 1))
+    total=$(wc -l < "$1")
+    max=$((total - h + 1)); [ $max -ge 1 ] || max=1
+    top=1
+    while :; do
+        cls
+        sed -n "${top},$((top + h - 1))p" "$1" | cut -c1-"$COLS"
+        last=$((top + h - 1)); [ $last -le $total ] || last=$total
+        printf '\033[7m %s-%s/%s Up/Down/Left/Right: scroll  A: close \033[0m' "$top" "$last" "$total"
+        k=$(key) || return
+        case "$k" in
+            UP)    top=$((top - 1)) ;;
+            DOWN)  top=$((top + 1)) ;;
+            LEFT)  top=$((top - h)) ;;
+            RIGHT|K\ ) top=$((top + h)) ;;
+            OK|BACK|Kq|KQ) cls; return ;;
+        esac
+        [ $top -ge 1 ] || top=1
+        [ $top -le $max ] || top=$max
+    done
+}
 
 boot_rw() { mount -o remount,rw /boot; }
 boot_ro() { sync; mount -o remount,ro /boot 2>/dev/null; }
@@ -119,7 +214,7 @@ save_logs() {
 }
 
 update_log() {
-    if [ -f /boot/rescue.log ]; then less /boot/rescue.log; else say "No update log."; pause; fi
+    if [ -f /boot/rescue.log ]; then pager /boot/rescue.log; else say "No update log."; pause; fi
 }
 
 retry_update() {
@@ -136,50 +231,50 @@ retry_update() {
 }
 
 usb_mode() {
-    say "USB connection to a PC:"
-    say "  1) ADB   - 'adb shell reg-rescue' for this menu, adb push/pull files"
-    say "  2) MTP   - browse files"
-    say "  3) Off"
-    printf 'Choice: '; read -r u
-    case "$u" in
-        1) /usr/bin/usbgadget adb ;;
-        2) /usr/bin/usbgadget mtp ;;
-        3) /usr/bin/usbgadget stop ;;
+    choose "USB connection to a PC:" \
+        "1|ADB - this menu and files from a PC" \
+        "2|MTP - browse files" \
+        "3|Off" \
+        "b|Back" || return
+    case "$CHOICE" in
+        1) /usr/bin/usbgadget adb && say "ADB on: run 'adb shell reg-rescue' on the PC." ;;
+        2) /usr/bin/usbgadget mtp && say "MTP on." ;;
+        3) /usr/bin/usbgadget stop && say "USB connection off." ;;
+        *) return 1 ;;
     esac
 }
 
-menu() {
-    say
-    say "=========== REG-Linux rescue ==========="
-    say "  1) System and disk information"
-    say "  2) Check and repair disks"
-    say "  3) Reset the system overlay"
-    say "  4) Reset REG settings"
-    say "  5) Save logs to /boot/logs"
-    say "  6) Read the last update log"
-    say "  7) Retry an interrupted upgrade"
-    say "  8) USB connection (ADB / MTP)"
-    say "  9) Shell"
-    say "  r) Reboot   p) Power off   q) Quit menu"
-    printf 'Choice: '
-}
+# A pad does not wake a blanked console, so it is never blanked here.
+case "$(tty)" in
+    /dev/tty[0-9]*) setterm --blank 0 --powerdown 0 2>/dev/null ;;
+esac
 
 while :; do
-    menu
-    read -r c || exit 0
-    say
-    case "$c" in
-        1) info; pause ;;
+    choose "=========== REG-Linux rescue ===========" \
+        "1|System and disk information" \
+        "2|Check and repair disks" \
+        "3|Reset the system overlay" \
+        "4|Reset REG settings" \
+        "5|Save logs to /boot/logs" \
+        "6|Read the last update log" \
+        "7|Retry an interrupted upgrade" \
+        "8|USB connection (ADB / MTP)" \
+        "9|Shell (needs a keyboard)" \
+        "r|Reboot" \
+        "p|Power off" \
+        "q|Quit menu" || exit 0
+    case "$CHOICE" in
+        1) t=$(mktemp); info > "$t" 2>&1; pager "$t"; rm -f "$t" ;;
         2) repair; pause ;;
         3) reset_overlay; pause ;;
         4) reset_config; pause ;;
         5) save_logs; pause ;;
         6) update_log ;;
         7) retry_update; pause ;;
-        8) usb_mode; pause ;;
+        8) usb_mode && pause ;;
         9) say "Type 'exit' to come back to the menu."; /bin/bash -l ;;
-        r|R) confirm "Reboot?" && { sync; reboot; } ;;
-        p|P) confirm "Power off?" && { sync; poweroff; } ;;
-        q|Q) exit 0 ;;
+        r) confirm "Reboot?" && { sync; reboot; } ;;
+        p) confirm "Power off?" && { sync; poweroff; } ;;
+        q) exit 0 ;;
     esac
 done
