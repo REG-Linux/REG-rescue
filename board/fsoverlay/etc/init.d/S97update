@@ -381,7 +381,7 @@ if [ "$TASKS" -ge 100 ]; then
         cmdoutput $((CURRENTSTEP / TOTALSTEPS)) "mkfs.ext4 -L SHARE -q -F -F ${SHAREPART}" "Formatting to ext4"
         ;;
     "exfat")
-        cmdoutput $((CURRENTSTEP / TOTALSTEPS)) "mkfs.exfat -n SHARE ${SHAREPART}" "Formatting to exfat"
+        cmdoutput $((CURRENTSTEP / TOTALSTEPS)) "mkfs.exfat -c 32K -n SHARE ${SHAREPART}" "Formatting to exfat"
         ;;
     "ntfs")
         cmdoutput $((CURRENTSTEP / TOTALSTEPS)) "mkfs.exfat -n SHARE ${SHAREPART}" "Formatting to exfat first (to avoid ntfs bug)"
