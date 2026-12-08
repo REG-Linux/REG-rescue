@@ -177,6 +177,11 @@ static const char *map_key(int code, int value)
 	case KEY_BACK: case BTN_SELECT: case BTN_WEST: case BTN_NORTH: case BTN_MODE:
 		return "BACK";
 	}
+	/* Generic USB/HID pads number their buttons (BTN_TRIGGER, BTN_THUMB...)
+	 * with no telling which is A: any of them selects. Safe, since every
+	 * Yes/No starts on No. */
+	if (code >= BTN_JOYSTICK && code <= BTN_DEAD)
+		return "OK";
 	return NULL;
 }
 

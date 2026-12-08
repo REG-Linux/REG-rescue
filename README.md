@@ -13,7 +13,8 @@ the last update log, retrying an interrupted upgrade, USB mode, a shell,
 reboot and power off.
 
 The menu works without a keyboard: move with the d-pad, left stick or volume
-keys, pick with A, Start or Power, go back with Select. Every action asks
+keys, pick with A, Start or Power (any button on a generic USB pad), go
+back with Select. Every action asks
 again, starting on No. Arrows, Enter and the item's number or letter work
 from a keyboard. The shell still needs one.
 

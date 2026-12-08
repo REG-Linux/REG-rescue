@@ -1,0 +1,31 @@
+#!/bin/sh
+#
+# AYANEO Pocket (ACE, DMG, DS, EVO, S, S Mini): switch the gamepad MCU on
+# /dev/ttyHS0 to its Xbox 360 mode, so the pad shows up as a USB XInput
+# device and the rescue menu can be driven with it. Same frames as REG's
+# own S11ayaneo-gamepad; octal escapes because /bin/sh is dash here.
+#
+SERIAL_DEVICE="/dev/ttyHS0"
+
+start() {
+	grep -q "^AYANEO Pocket" /proc/device-tree/model 2>/dev/null || return 0
+	[ -c "${SERIAL_DEVICE}" ] || return 0
+	printf "Switching AYANEO gamepad to Xbox mode: "
+	stty -F "${SERIAL_DEVICE}" 115200 -clocal -opost -isig -icanon -echo && \
+	printf '\347\125\005\001\000\000\000\000\000\133\355' > "${SERIAL_DEVICE}" && \
+	sleep 0.1 && \
+	printf '5505010000000000' > "${SERIAL_DEVICE}" && \
+	sleep 0.1
+	[ $? = 0 ] && echo "OK" || echo "FAIL"
+}
+
+case "$1" in
+	start)
+		start
+		;;
+	stop|restart|reload)
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart}"
+		exit 1
+esac
