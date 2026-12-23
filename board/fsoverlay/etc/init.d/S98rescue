@@ -14,19 +14,21 @@ start)
             esac
         done
         # Rescue is often needed on handhelds with no keyboard: offer the
-        # rescue menu over USB (adb shell reg-rescue) unless gadgets are off
-        # or ADB is explicitly disabled (system.usb.gadget.adb=0 keeps MTP).
+        # rescue menu over USB (adb shell reg-rescue), or MTP with
+        # system.usb.gadget.adb=0. Not before S97update, which must be able
+        # to unmount SHARE.
         get_key() {
             awk -F= -v k="$1" '$0 !~ /^[[:space:]]*#/ && $1 == k {print $2; exit}' /boot/system-boot.conf 2>/dev/null
         }
-        if [ "$(get_key system.usb.gadget)" != "0" ] && [ "$(get_key system.usb.gadget.adb)" != "0" ]; then
-            /usr/bin/usbgadget adb >/dev/null 2>&1 &
-        fi
+        USBMODE=adb
+        [ "$(get_key system.usb.gadget.adb)" = "0" ] && USBMODE=mtp
+        /usr/bin/usbgadget "$USBMODE" >/dev/null 2>&1 &
     else
         shutdown -r now
     fi
     ;;
 stop)
+    /usr/bin/usbgadget stop >/dev/null 2>&1
     if [ -f /tmp/REG_UPDATE ]; then
         /usr/bin/plymouth change-mode --reboot
     else

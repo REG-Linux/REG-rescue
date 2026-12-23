@@ -292,7 +292,7 @@ if [ -n "$SHAREPART" ]; then
     SHAREMOUNT=$(sed -n -e '\|^'"${SHAREPART}"' |h;g;$!d;s|^'"${SHAREPART}"' \([^ ]*\) .*|\1|p' /proc/mounts)
     # Mount share_internal if not yet mounted
     if [ -z "$SHAREMOUNT" ]; then
-        SHAREMOUNT="/tmp/SHARE_INTERNAL"
+        SHAREMOUNT="/userdata"
         mkdir -p "$SHAREMOUNT"
         PARTTYPE=$(blkid -o value -s TYPE "$SHAREPART")
         echo "cmd: /usr/bin/system-mount \"${PARTTYPE}\" 1 \"$SHAREPART\" \"$SHAREMOUNT\"" >>"$LOG"

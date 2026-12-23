@@ -10,14 +10,14 @@
 #
 # Usage:
 #   usbgadget {start|stop|restart|trigger|status|adb}
-#   usbgadget mtp [/path]   # Default: / (rescue has no stable /userdata mount)
+#   usbgadget mtp [/path]   # Default: / (with SHARE mounted on /userdata)
 #
 # trigger is called by 80-usbgadget.rules on extcon cable-state changes; it
 # is RK3566-only (dwc3 dr_mode="otg" boards) and a no-op everywhere else.
 #
 # Examples:
 #   usbgadget mtp                    # Start MTP with root filesystem
-#   usbgadget mtp /userdata          # Start MTP with /userdata (if mounted)
+#   usbgadget mtp /userdata          # Start MTP with /userdata only
 #   usbgadget mtp /sdcard            # Start MTP with /sdcard
 #   usbgadget adb                    # Start ADB debugging
 #   usbgadget status                 # Check current USB mode
@@ -294,13 +294,24 @@ prepare_gadget() {
 # MTP Functions
 # =============================================================================
 
+# Mount SHARE on /userdata, unless it is mounted already. MTP starts without
+# it when that fails (damaged or missing partition).
+mount_share() {
+    share="$(/usr/bin/system-part share_internal 2>/dev/null)"
+    [ -n "${share}" ] || return 0
+    grep -q "^${share} " /proc/mounts && return 0
+    /usr/bin/system-mount "$(blkid -o value -s TYPE "${share}")" 1 "${share}" /userdata >/dev/null 2>&1 || \
+        echo "Cannot mount ${share} on /userdata."
+}
+
 # Start MTP USB gadget
 # Starts uMTP daemon for Media Transfer Protocol file access
-# Args: $1 - optional storage path (default: /, since rescue has no stable /userdata mount)
+# Args: $1 - optional storage path (default: /)
 # Returns: 0 on success, 1 on failure
 start_mtp() {
     set_udc || { echo "No UDC found."; return 1; }
     [ -z "${UMTPRD_BIN}" ] && { echo "umtprd not found."; return 1; }
+    mount_share
 
     # Handle storage path argument (default: /)
     storage_path="${1:-/}"
@@ -478,7 +489,7 @@ case "${1:-}" in
         echo ""
         echo "Examples:"
         echo "  $0 mtp                   # MTP with root filesystem"
-        echo "  $0 mtp /userdata         # MTP with /userdata (if mounted)"
+        echo "  $0 mtp /userdata         # MTP with /userdata only"
         echo "  $0 mtp /sdcard           # MTP with /sdcard"
         echo "  $0 adb                   # ADB debugging"
         echo "  $0 status                # Check current mode"

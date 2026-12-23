@@ -18,6 +18,15 @@ back with Select. Every action asks
 again, starting on No. Arrows, Enter and the item's number or letter work
 from a keyboard. The shell still needs one.
 
-Rescue mode also starts ADB on the USB port, so from a PC run `adb shell reg-rescue` (or `adb shell` for a root shell, `adb pull`
-for logs). Set `system.usb.gadget.adb=0` in `/boot/system-boot.conf` to keep
-MTP instead, or `system.usb.gadget=0` to turn USB gadgets off.
+Rescue mode also starts ADB on the USB port: from a PC, run
+`adb shell reg-rescue` for the menu, `adb shell` for a root shell or `adb pull`
+for logs. For MTP instead, pick it in the rescue menu (USB connection) or set
+`system.usb.gadget.adb=0` in `/boot/system-boot.conf`. MTP mounts SHARE on
+`/userdata` and shows the whole root folder (`/`): games and saves in
+`/userdata`, the boot partition in `/boot`. The same menu item turns USB off;
+REG's own USB switches don't affect rescue. USB stays off in update mode.
+
+To enter rescue from a PC, create an empty `REG_RESCUE` file on the boot
+partition: the next boot goes to rescue, once. REG itself has no ADB: there,
+use SSH over the USB network link (`USB_GADGET_NET` service, `10.55.0.1` unless
+`system.usb.gadget.net.ip` in `system-boot.conf` says otherwise).

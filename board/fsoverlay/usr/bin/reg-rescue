@@ -119,21 +119,21 @@ share_type() { blkid -o value -s TYPE "$1" 2>/dev/null; }
 # where the share partition is mounted now, if it is
 share_mount() { awk -v d="$1" '$1 == d { print $2; exit }' /proc/mounts; }
 
-# mount the share partition at $SHARE (on /tmp/userdata if not mounted yet)
+# mount the share partition at $SHARE (on /userdata if not mounted yet)
 mount_share() {
-    SHARE=""
+    SHARE=""; SHARE_OURS=""
     p=$(share_part) || { say "No SHARE partition found on the boot disk."; return 1; }
     SHARE=$(share_mount "$p")
     [ -n "$SHARE" ] && return 0
-    mkdir -p /tmp/userdata
-    /usr/bin/system-mount "$(share_type "$p")" 1 "$p" /tmp/userdata || {
+    /usr/bin/system-mount "$(share_type "$p")" 1 "$p" /userdata || {
         say "Cannot mount $p (try 'Check and repair disks')."; return 1; }
-    SHARE=/tmp/userdata
+    SHARE=/userdata; SHARE_OURS=1
 }
 
+# unmount it again, unless it was mounted before (MTP shows it)
 umount_share() {
-    [ "$SHARE" = /tmp/userdata ] && umount /tmp/userdata 2>/dev/null
-    SHARE=""
+    [ -n "$SHARE_OURS" ] && umount /userdata 2>/dev/null
+    SHARE=""; SHARE_OURS=""
 }
 
 info() {
@@ -159,10 +159,24 @@ repair() {
     say "== $b (read-only check)"
     fsck.fat -n "$b"
     [ -n "$p" ] || return
-    m=$(share_mount "$p")
-    if [ -n "$m" ]; then
-        umount "$m" || { say "$p is busy ($m), cannot repair it."; return; }
+    # MTP keeps SHARE busy: off while it is checked
+    mtp=""
+    if [ "$(/usr/bin/usbgadget status)" = "MTP mode active" ]; then
+        mtp=1; say "USB connection off during the check."
+        /usr/bin/usbgadget stop >/dev/null
     fi
+    m=$(share_mount "$p")
+    if [ -n "$m" ] && ! umount "$m"; then
+        say "$p is busy ($m), cannot repair it."
+    else
+        repair_share "$p"
+        [ -n "$m" ] && { /usr/bin/system-mount "$(share_type "$p")" 1 "$p" "$m" || say "Cannot mount $p again."; }
+    fi
+    [ -n "$mtp" ] && /usr/bin/usbgadget mtp
+}
+
+repair_share() {
+    p=$1
     t=$(share_type "$p")
     say "== $p ($t)"
     case "$t" in
@@ -243,6 +257,9 @@ usb_mode() {
         *) return 1 ;;
     esac
 }
+
+# Not in /userdata: the menu must be able to unmount it
+cd /
 
 # A pad does not wake a blanked console, so it is never blanked here.
 case "$(tty)" in

@@ -75,7 +75,7 @@ BR2_PACKAGE_DEJAVU_SERIF=n
 BR2_PACKAGE_DEJAVU_SANS_CONDENSED=n
 BR2_PACKAGE_DEJAVU_SERIF_CONDENSED=n
 
-# USB gadget (adb/mtp), driven by system.usb.gadget* keys in /boot/system-boot.conf
+# USB gadget (adb/mtp), driven by system.usb.gadget.adb in /boot/system-boot.conf
 BR2_PACKAGE_UMTP_RESPONDER=y
 BR2_PACKAGE_ANDROID_TOOLS=y
 BR2_PACKAGE_ANDROID_TOOLS_ADBD=y
