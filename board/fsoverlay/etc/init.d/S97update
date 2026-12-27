@@ -163,7 +163,7 @@ extractupgradefiles() {
         fi
     else
         # Upgrade rescue (first stage)
-        if tar --zstd --exclude='system-boot.conf' --exclude='config.txt' -tvf "$ARCHIVE" 2>>"$LOG" > /tmp/upgrade.listing && awk '{print $3, $NF}' /tmp/upgrade.listing > /tmp/upgrade.sizes && awk '{print $NF}' /tmp/upgrade.listing > /tmp/upgrade.list && sed -i '\%/$%d' /tmp/upgrade.list && grep -qh '^' /tmp/upgrade.list; then
+        if tar --zstd --exclude='system-boot.conf' --exclude='config.txt' --exclude='vram.txt' -tvf "$ARCHIVE" 2>>"$LOG" > /tmp/upgrade.listing && awk '{print $3, $NF}' /tmp/upgrade.listing > /tmp/upgrade.sizes && awk '{print $NF}' /tmp/upgrade.listing > /tmp/upgrade.list && sed -i '\%/$%d' /tmp/upgrade.list && grep -qh '^' /tmp/upgrade.list; then
             # /tmp/upgrade.list has one file per line and we deleted lines with only folders
             if grep -q -m 1 'runbeforeupgrade.sh' /tmp/upgrade.list; then
                 CURRENTSTEP=$((CURRENTSTEP + 50))
@@ -179,7 +179,7 @@ extractupgradefiles() {
 
             rescuelist=''
             # Match any initrd extension (boards vary: initrd.lz4 vs initrd.gz) instead of hardcoding one
-            grep -E 'boot/firmware\.update|boot/initrd\.|boot/linux|boot/modules\.update|boot/rescue\.update' /tmp/upgrade.list > /tmp/rescue_files_list
+            grep -E 'boot/firmware\.update|boot/initrd\.|boot/linux|boot/modules\.update|boot/rescue\.update|^bzImage$|^initramfs\.cpio\.gz$' /tmp/upgrade.list > /tmp/rescue_files_list
             while read -r line || [ -n "$line" ]; do
                 [ -n "$line" ] || continue
                 rescuelist="${rescuelist} ${line}"
