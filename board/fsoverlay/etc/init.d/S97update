@@ -38,6 +38,49 @@ plymouth_output() {
     /usr/bin/plymouth display-message --text="$text"
 }
 
+# Move only the bar, clamped to 0..100
+bar_at() {
+    [ "$1" -gt 100 ] && set -- 100
+    /usr/bin/plymouth system-update --progress "$1"
+}
+
+# Bytes of the upgrade files already on /boot (the ones listed in upgrade.list)
+written_bytes() {
+    sed 's|^|/boot/|' /boot/upgrade.list | while IFS= read -r f; do
+        stat -c '%s' "$f" 2>/dev/null
+    done | awk '{ s += $1 } END { print s + 0 }'
+}
+
+# Extract the upgrade files, moving the bar from $1 to $2 by the bytes written.
+# Returns tar's exit code. Files are written in place, so the count is real.
+extract_upgrade() {
+    tar --zstd -C /boot/ --no-same-owner -xf "$ARCHIVE" --verbatim-files-from -T /boot/upgrade.list 2>>"$LOG" &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+        if [ "$TOTALBYTES" -gt 0 ]; then
+            DONEBYTES=$(written_bytes)
+            bar_at $(($1 + ($2 - $1) * DONEBYTES / TOTALBYTES))
+        fi
+        sleep 1
+    done
+    wait "$pid"
+}
+
+# sync, with the message, moving the bar from $1 to $2 as the unwritten data shrinks
+save_sync() {
+    plymouth_output "$1" "Saving files, please don't turn off"
+    sync &
+    pid=$!
+    most=1
+    while kill -0 "$pid" 2>/dev/null; do
+        left=$(awk '/^(Dirty|Writeback):/ { s += $2 } END { print s + 0 }' /proc/meminfo)
+        [ "$left" -gt "$most" ] && most="$left"
+        bar_at $(($1 + ($2 - $1) * (most - left) / most))
+        sleep 1
+    done
+    wait "$pid"
+}
+
 # Executing parameters and watch background pid
 # Changes text messages parsed to dialog --mixedgauge
 cmdoutput() {
@@ -136,7 +179,14 @@ extractupgradefiles() {
 
         CURRENTSTEP=$((CURRENTSTEP + 50))
         plymouth_output $((CURRENTSTEP / TOTALSTEPS)) "Extracting files to upgrade REG-linux OS"
-        if tar --zstd -C /boot/ --no-same-owner -xf "$ARCHIVE" --verbatim-files-from -T /boot/upgrade.list 2>>"$LOG"; then
+        TOTALBYTES=$(awk 'NR == FNR { want[$0] = 1; next } ($2 in want) { s += $1 } END { print s + 0 }' /boot/upgrade.list /tmp/upgrade.sizes)
+        # the bar follows the bytes written: tar takes the first half of this step, the sync the second
+        BAR_FROM=$((CURRENTSTEP / TOTALSTEPS))
+        BAR_MID=$(((CURRENTSTEP + 50) / TOTALSTEPS))
+        BAR_TO=$(((CURRENTSTEP + 100) / TOTALSTEPS))
+        if extract_upgrade "$BAR_FROM" "$BAR_MID"; then
+            # on disk before upgrade.list goes: a power cut now redoes the extraction
+            save_sync "$BAR_MID" "$BAR_TO"
             # Verify every extracted file matches the size recorded in the archive listing
             okextract=1
             while read -r line || [ -n "$line" ]; do
